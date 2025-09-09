@@ -5,6 +5,8 @@ import multerS3 from "multer-s3";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import dotenv from "dotenv";
+import { createSSHTunnel, closeTunnel } from "./ssh-tunnel.js";
+
 dotenv.config();
 
 const AWS_REGION = process.env.AWS_REGION;
@@ -13,7 +15,12 @@ const AWS_SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY;
 const AWS_S3_BUCKET_NAME = process.env.AWS_S3_BUCKET_NAME;
 
 const app = express();
-const prisma = new PrismaClient();
+
+let prisma;
+
+createSSHTunnel().then(() => {
+  prisma = new PrismaClient();
+});
 
 // S3로 접근하기 위한 클라이언트에 권한 세팅
 const s3 = new S3Client({
@@ -78,4 +85,20 @@ app
 
 app.listen(3000, () => {
   console.log("Server is listening on port 3000");
+});
+
+process.on("SIGTERM", async () => {
+  console.log("SIGTERM signal received: closing HTTP server");
+  server.close();
+  await prisma.$disconnect();
+  await closeTunnel();
+  process.exit(0);
+});
+
+process.on("SIGINT", async () => {
+  console.log("SIGINT signal received: closing HTTP server");
+  server.close();
+  await prisma.$disconnect();
+  await closeTunnel();
+  process.exit(0);
 });
